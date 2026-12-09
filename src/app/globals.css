@@ -1,0 +1,27 @@
+@import "tailwindcss";
+
+@theme {
+  --color-royal-50: #eef3ff;
+  --color-royal-100: #dce6ff;
+  --color-royal-200: #b9cdff;
+  --color-royal-500: #2f5bd8;
+  --color-royal-600: #1f45b8;
+  --color-royal-700: #17358f;
+  --color-royal-800: #112a73;
+  --color-royal-900: #0b1c4d;
+  --color-gold-300: #ecd48a;
+  --color-gold-400: #dcb85a;
+  --color-gold-500: #c9a13b;
+  --color-gold-600: #a9822a;
+  --color-ink: #0a0d14;
+  --color-surface: #ffffff;
+  --color-muted: #f5f7fb;
+  --color-line: #e4e8f0;
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-display), ui-serif, Georgia, serif;
+}
+
+html { scroll-behavior: smooth; }
+body { @apply bg-white text-ink antialiased; font-family: var(--font-sans); }
+.font-display { font-family: var(--font-display); }
+.skeleton { @apply animate-pulse rounded-md bg-slate-200/80; }
