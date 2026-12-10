@@ -11,23 +11,56 @@ const stripe = () => {
 
 export const stripeProvider: PaymentProvider = {
   name: "stripe",
-  async createCheckout({ reference, amountCents, feeCents, customerEmail, successUrl, cancelUrl }) {
-    const session = await stripe().checkout.sessions.create({
-      mode: "payment",
-      customer_email: customerEmail,
-      client_reference_id: reference,
-      metadata: { reference },
-      payment_intent_data: { metadata: { reference } },
-      line_items: [
-        { quantity: 1, price_data: { currency: "usd", unit_amount: amountCents, product_data: { name: "KivexPay wallet funding" } } },
-        ...(feeCents > 0 ? [{ quantity: 1, price_data: { currency: "usd", unit_amount: feeCents, product_data: { name: "Funding fee" } } }] : []),
-      ],
-      success_url: successUrl,
-      cancel_url: cancelUrl,
-    });
-    if (!session.url) throw new Error("Stripe did not return a checkout URL");
-    return { providerPaymentId: session.id, redirectUrl: session.url };
-  },
+  
+async createCheckout({
+  reference,
+  amountCents,
+  feeCents,
+  customerEmail,
+  successUrl,
+  cancelUrl,
+}) {
+  const session = await stripe().checkout.sessions.create({
+    mode: "payment",
+    payment_method_types: ["card"],
+    customer_email: customerEmail,
+    client_reference_id: reference,
+    metadata: { reference },
+    payment_intent_data: { metadata: { reference } },
+    line_items: [
+      {
+        quantity: 1,
+        price_data: {
+          currency: "usd",
+          unit_amount: amountCents,
+          product_data: { name: "KivexPay wallet funding" },
+        },
+      },
+      ...(feeCents > 0
+        ? [{
+            quantity: 1,
+            price_data: {
+              currency: "usd",
+              unit_amount: feeCents,
+              product_data: { name: "Funding fee" },
+            },
+          }]
+        : []),
+    ],
+    success_url: successUrl,
+    cancel_url: cancelUrl,
+  });
+
+  if (!session.url) {
+    throw new Error("Stripe did not return a checkout URL");
+  }
+
+  return {
+    providerPaymentId: session.id,
+    redirectUrl: session.url,
+  };
+},
+
 
   async parseWebhook(rawBody, signature): Promise<ProviderEvent> {
     const secret = env().STRIPE_WEBHOOK_SECRET;
