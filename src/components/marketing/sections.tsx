@@ -36,7 +36,7 @@ export function Hero() {
           <p className="mt-6 max-w-xl text-lg leading-relaxed text-royal-100">Manage your money with confidence. Fund your USD wallet, send money to other KivexPay users, and keep track of every transaction in one secure place.</p>
           <div className="mt-8 flex flex-wrap gap-3">
             <Link href="/register" className={buttonVariants({ variant: "gold", size: "lg" })}>Open an Account <ArrowRight className="h-4 w-4" /></Link>
-            <Link href="/login" className={buttonVariants({ variant: "outline", size: "lg", className: "border-white/25 bg-transparent text-white hover:bg-white/10" })}>Sign In</Link>
+            <Link href="/login" className={buttonVariants({ variant: "outline", size: "lg", className: "bg-transparent border-white/25 text-white hover:bg-white/10" })}>Sign In</Link>
           </div>
         </div>
         <div className="relative mx-auto w-full max-w-md" aria-hidden>
