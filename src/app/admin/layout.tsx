@@ -6,7 +6,7 @@ import { AdminShell } from "@/components/admin/shell";
 export const dynamic = "force-dynamic";
 
 const NAV: [string, string, Permission][] = [
-  ["Overview", "/admin", "admin:access"], ["Customers", "/admin/users", "users:read"], ["Wallets", "/admin/wallets", "wallets:read"], ["Transactions", "/admin/transactions", "transactions:read"],
+  ["Overview", "/admin", "admin:access"], ["Customers", "/admin/users", "users:read"], ["Wallets", "/admin/wallets", "wallets:read"], ["Send money", "/admin/wallet-management", "wallets:fund"], ["Withdrawals", "/admin/withdrawals", "withdrawals:read"], ["Transactions", "/admin/transactions", "transactions:read"],
   ["KYC", "/admin/kyc", "kyc:read"], ["Payments", "/admin/payments", "payments:read"], ["Support", "/admin/support", "support:read"], ["Closures", "/admin/closures", "users:manage"],
   ["Announcements", "/admin/announcements", "announcements:send"], ["Audit logs", "/admin/audit", "audit:read"], ["Settings", "/admin/settings", "settings:manage"],
 ];

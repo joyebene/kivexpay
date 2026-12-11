@@ -13,7 +13,7 @@ export default function AdminOverview() {
   const s = data?.stats;
   const cards: [string, number | null | undefined, React.ElementType, boolean?][] = [
     ["Registered users", s?.totalUsers, Users], ["Verified customers", s?.verifiedCustomers, BadgeCheck], ["Pending KYC", s?.pendingKyc, FileCheck2], ["Active wallets", s?.activeWallets, Wallet],
-    ["Total wallet balances", s?.totalWalletBalance, Banknote, true], ["Funding volume", s?.fundingVolume, CreditCard, true], ["Internal transfer volume", s?.transferVolume, ArrowLeftRight, true],
+    ["Wallet balances (USD)", s?.totalWalletBalance, Banknote, true], ["Funding volume", s?.fundingVolume, CreditCard, true], ["Internal transfer volume", s?.transferVolume, ArrowLeftRight, true],
     ["Pending payments", s?.pendingPayments, CreditCard], ["Failed payments", s?.failedPayments, AlertTriangle], ["Open support tickets", s?.openTickets, LifeBuoy], ["Suspicious activity alerts", s?.suspiciousAlerts, ShieldAlert],
   ];
   return (<>

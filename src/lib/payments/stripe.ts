@@ -14,6 +14,7 @@ export const stripeProvider: PaymentProvider = {
   
 async createCheckout({
   reference,
+  currency,
   amountCents,
   feeCents,
   customerEmail,
@@ -31,7 +32,7 @@ async createCheckout({
       {
         quantity: 1,
         price_data: {
-          currency: "usd",
+          currency: currency.toLowerCase(),
           unit_amount: amountCents,
           product_data: { name: "KivexPay wallet funding" },
         },
@@ -40,7 +41,7 @@ async createCheckout({
         ? [{
             quantity: 1,
             price_data: {
-              currency: "usd",
+              currency: currency.toLowerCase(),
               unit_amount: feeCents,
               product_data: { name: "Funding fee" },
             },

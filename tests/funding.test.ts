@@ -31,7 +31,7 @@ describe("wallet funding", () => {
     expect(r.redirectUrl).toContain("https://pay.example/");
     expect(r.payment.status).toBe("pending");
     expect(r.payment.fee).toBe(320); // 2.9% of $100 + $0.30 default
-    expect((await Wallet.findOne({ user: u._id }))!.availableBalance).toBe(0);
+    expect((await Wallet.findOne({ user: u._id, currency: "USD" }))!.availableBalance).toBe(0);
     expect(await EmailLog.countDocuments({ to: u.email, template: "fundingInitiated" })).toBe(1);
   });
 
@@ -49,7 +49,7 @@ describe("wallet funding", () => {
     const u = await makeUser();
     await expect(createFunding(u, { amount: "1", idempotencyKey: "fund-key-0004" })).rejects.toThrow();
     await expect(createFunding(u, { amount: "20000", idempotencyKey: "fund-key-0005" })).rejects.toThrow();
-    await Wallet.updateOne({ user: u._id }, { $set: { status: "suspended" } });
+    await Wallet.updateOne({ user: u._id, currency: "USD" }, { $set: { status: "suspended" } });
     await expect(createFunding(u, { amount: "50", idempotencyKey: "fund-key-0006" })).rejects.toMatchObject({ code: "wallet_unavailable" });
   });
 
@@ -59,7 +59,7 @@ describe("wallet funding", () => {
     fake.amount = payment.amount + payment.fee;
     const results = await Promise.allSettled([confirmAndCredit(payment), confirmAndCredit(payment), confirmAndCredit(payment)]);
     expect(results.filter((r) => r.status === "fulfilled" && r.value.credited).length).toBeLessThanOrEqual(1);
-    expect((await Wallet.findOne({ user: u._id }))!.availableBalance).toBe(10000);
+    expect((await Wallet.findOne({ user: u._id, currency: "USD" }))!.availableBalance).toBe(10000);
     expect(await Transaction.countDocuments({ type: "funding" })).toBe(1);
     const p = (await Payment.findById(payment._id))!;
     expect(p.status).toBe("successful");
@@ -77,7 +77,7 @@ describe("wallet funding", () => {
     expect((await confirmAndCredit(payment)).credited).toBe(false);
     fake.paid = true; fake.amount = 1; // tampered / wrong amount
     await expect(confirmAndCredit(payment)).rejects.toMatchObject({ code: "amount_mismatch" });
-    expect((await Wallet.findOne({ user: u._id }))!.availableBalance).toBe(0);
+    expect((await Wallet.findOne({ user: u._id, currency: "USD" }))!.availableBalance).toBe(0);
     expect((await Payment.findById(payment._id))!.reconciliationStatus).toBe("mismatch");
   });
 
@@ -88,7 +88,7 @@ describe("wallet funding", () => {
     const ev: ProviderEvent = { kind: "payment_succeeded", eventId: "evt_1", providerPaymentId: payment.providerPaymentId!, amountCents: fake.amount, currency: "usd" };
     expect((await handleProviderEvent(ev, {})).status).toBe("processed");
     expect((await handleProviderEvent(ev, {})).status).toBe("duplicate");
-    expect((await Wallet.findOne({ user: u._id }))!.availableBalance).toBe(4000);
+    expect((await Wallet.findOne({ user: u._id, currency: "USD" }))!.availableBalance).toBe(4000);
     expect(await WebhookEvent.countDocuments()).toBe(1);
 
     const u2 = await makeUser();
@@ -96,7 +96,7 @@ describe("wallet funding", () => {
     await handleProviderEvent({ kind: "payment_failed", eventId: "evt_2", providerPaymentId: p2.providerPaymentId!, reason: "Card declined" }, {});
     expect((await Payment.findById(p2._id))!.status).toBe("failed");
     expect(await EmailLog.countDocuments({ to: u2.email, template: "fundingFailed" })).toBe(1);
-    expect((await Wallet.findOne({ user: u2._id }))!.availableBalance).toBe(0);
+    expect((await Wallet.findOne({ user: u2._id, currency: "USD" }))!.availableBalance).toBe(0);
   });
 
   it("a refund event reverses the credit when funds are still available", async () => {
@@ -105,7 +105,7 @@ describe("wallet funding", () => {
     fake.amount = payment.amount + payment.fee;
     await confirmAndCredit(payment);
     await handleProviderEvent({ kind: "payment_refunded", eventId: "evt_3", providerPaymentId: payment.providerPaymentId!, amountCents: 4000 }, {});
-    expect((await Wallet.findOne({ user: u._id }))!.availableBalance).toBe(0);
+    expect((await Wallet.findOne({ user: u._id, currency: "USD" }))!.availableBalance).toBe(0);
     expect((await Payment.findById(payment._id))!.status).toBe("refunded");
   });
 });

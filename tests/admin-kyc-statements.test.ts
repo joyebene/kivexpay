@@ -108,7 +108,7 @@ describe("statements and receipts come from ledger data", () => {
 describe("controlled adjustments", () => {
   it("adjustments keep the ledger reconciled with the wallet", async () => {
     const u = await makeUser();
-    const w = (await Wallet.findOne({ user: u._id }))!;
+    const w = (await Wallet.findOne({ user: u._id, currency: "USD" }))!;
     await postAdjustment({ walletId: w._id, direction: "credit", amountCents: 2500, reason: "Goodwill credit after outage" });
     await postAdjustment({ walletId: w._id, direction: "debit", amountCents: 1000, reason: "Correction of duplicate credit" });
     const check = await verifyWalletAgainstLedger(w._id);

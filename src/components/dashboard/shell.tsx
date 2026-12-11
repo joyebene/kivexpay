@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
-import { Bell, HelpCircle, LayoutDashboard, LogOut, Menu, Send, Settings, ShieldCheck, Wallet, ArrowDownToLine, ReceiptText, FileText, X, ShieldAlert } from "lucide-react";
+import { Bell, HelpCircle, LayoutDashboard, LogOut, Menu, Send, Settings, ShieldCheck, Wallet, ArrowDownToLine, ReceiptText, FileText, Landmark, X, ShieldAlert } from "lucide-react";
 import { Logo } from "@/components/shared/logo";
 import { apiFetch } from "@/lib/client";
 import { cn } from "@/lib/utils/cn";
@@ -11,7 +11,7 @@ import { NotificationBell } from "./notification-bell";
 
 const nav = [
   ["Overview", "/dashboard", LayoutDashboard], ["My Wallet", "/dashboard/wallet", Wallet], ["Add Money", "/dashboard/add-money", ArrowDownToLine],
-  ["Send Money", "/dashboard/send", Send], ["Transactions", "/dashboard/transactions", ReceiptText], ["Statements", "/dashboard/statements", FileText],
+  ["Send Money", "/dashboard/send", Send], ["Withdraw", "/dashboard/withdraw", Landmark], ["Transactions", "/dashboard/transactions", ReceiptText], ["Statements", "/dashboard/statements", FileText],
   ["Notifications", "/dashboard/notifications", Bell], ["Security", "/dashboard/security", ShieldCheck], ["Help & Support", "/dashboard/support", HelpCircle], ["Settings", "/dashboard/settings", Settings],
 ] as const;
 

@@ -1,5 +1,6 @@
 import { Types } from "mongoose";
 import { Wallet } from "@/models/Wallet";
+import type { Currency } from "@/lib/utils/money";
 import { LedgerEntry } from "@/models/LedgerEntry";
 import { Transaction } from "@/models/Transaction";
 import { statementPdf, type StatementData } from "@/lib/pdf";
@@ -7,10 +8,10 @@ import { badRequest, notFound } from "@/lib/utils/errors";
 import { User } from "@/models/User";
 
 /** Statements are computed purely from LedgerEntry rows for the customer's wallet. */
-export async function buildStatement(userId: Types.ObjectId, from: Date, to: Date): Promise<StatementData> {
+export async function buildStatement(userId: Types.ObjectId, from: Date, to: Date, currency: Currency = "USD"): Promise<StatementData> {
   if (!(from <= to)) throw badRequest("Start date must be before end date");
   if (to.getTime() - from.getTime() > 366 * 86400_000) throw badRequest("Statement range cannot exceed one year");
-  const [wallet, user] = await Promise.all([Wallet.findOne({ user: userId }), User.findById(userId)]);
+  const [wallet, user] = await Promise.all([Wallet.findOne({ user: userId, currency }), User.findById(userId)]);
   if (!wallet || !user) throw notFound("Wallet not found");
   const end = new Date(to.getTime() + 86400_000 - 1);
 
@@ -35,7 +36,7 @@ export async function buildStatement(userId: Types.ObjectId, from: Date, to: Dat
     if (e.direction === "credit" && t?.type === "funding") { /* funding fee is paid at the provider, not from wallet balance */ }
     return { date: e.createdAt as Date, reference: e.reference, memo: e.memo ?? "", debit: e.direction === "debit" ? e.amount : 0, credit: e.direction === "credit" ? e.amount : 0, balance: running };
   });
-  return { customerName: `${user.firstName} ${user.lastName}`, accountId: user.accountId, walletId: wallet.walletId, from, to, opening, closing: running, received, sent, fees, rows };
+  return { customerName: `${user.firstName} ${user.lastName}`, accountId: user.accountId, walletId: wallet.walletId, currency, from, to, opening, closing: running, received, sent, fees, rows };
 }
 
-export const generateStatementPdf = async (userId: Types.ObjectId, from: Date, to: Date) => statementPdf(await buildStatement(userId, from, to));
+export const generateStatementPdf = async (userId: Types.ObjectId, from: Date, to: Date, currency: Currency = "USD") => statementPdf(await buildStatement(userId, from, to, currency));

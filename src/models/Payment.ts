@@ -12,7 +12,7 @@ const PaymentSchema = new Schema(
     clientSecret: { type: String, select: false },
     amount: { type: Number, required: true, min: 1, validate: Number.isInteger },
     fee: { type: Number, default: 0, min: 0, validate: Number.isInteger },
-    currency: { type: String, enum: ["USD"], default: "USD" },
+    currency: { type: String, enum: ["USD", "GBP", "EUR"], default: "USD" },
     method: { type: String, default: "card" },
     status: { type: String, enum: PAYMENT_STATUSES, default: "initiated", index: true },
     transaction: { type: Schema.Types.ObjectId, ref: "Transaction" },

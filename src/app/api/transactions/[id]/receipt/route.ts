@@ -16,6 +16,6 @@ export const GET = api(async (_req, ctx) => {
   if (!tx) throw notFound("Transaction not found");
   const [t] = await serializeTransactions([tx as never], user._id);
   const counterparty = t.direction === "debit" ? t.recipient?.name : t.sender?.name;
-  const pdf = await receiptPdf({ customerName: `${user.firstName} ${user.lastName}`, reference: t.reference, type: t.label, status: t.status, amount: t.amount, fee: t.fee, direction: t.direction === "debit" ? "debit" : "credit", counterparty: counterparty ?? (t.type === "funding" ? "Card payment (via payment provider)" : "KivexPay"), description: t.description ?? undefined, date: tx.createdAt as Date });
+  const pdf = await receiptPdf({ customerName: `${user.firstName} ${user.lastName}`, reference: t.reference, type: t.label, status: t.status, amount: t.amount, fee: t.fee, direction: t.direction === "debit" ? "debit" : "credit", counterparty: counterparty ?? (t.type === "funding" ? "Card payment (via payment provider)" : "KivexPay"), description: t.description ?? undefined, date: tx.createdAt as Date, currency: (tx.currency ?? "USD") as "USD" | "GBP" | "EUR" });
   return new Response(new Uint8Array(pdf), { headers: { "Content-Type": "application/pdf", "Content-Disposition": `attachment; filename="KivexPay-receipt-${t.reference}.pdf"`, "Cache-Control": "private, no-store" } });
 });

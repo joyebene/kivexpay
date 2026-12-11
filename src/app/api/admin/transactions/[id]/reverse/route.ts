@@ -17,10 +17,10 @@ export const POST = api(async (req, ctx) => {
   await requireSensitiveConfirmation(actor._id, verificationCode);
   const original = await Transaction.findById(id);
   if (!original) throw notFound("Transaction not found");
-  const rev = await reverseTransaction(id, reason);
+  const rev = await reverseTransaction(id, reason, actor._id);
   await audit(actor, "transaction.reverse", { type: "transaction", id }, { original: original.reference, reversal: rev.reference, reason });
   for (const [uid, name] of [[original.sender, "sender"], [original.recipient, "recipient"]] as const) {
-    if (uid) await notify({ userId: uid, category: "transfers", title: "Transaction reversed", message: `Transaction ${original.reference} was reversed (${name} side).`, forceEmail: true, email: { template: "transferReversed", data: { name: "customer", reference: original.reference, amount: original.amount } } });
+    if (uid) await notify({ userId: uid, category: "transfers", title: "Transaction reversed", message: `Transaction ${original.reference} was reversed (${name} side).`, forceEmail: true, email: { template: "transferReversed", data: { name: "customer", reference: original.reference, amount: original.amount, currency: (original.currency ?? "USD") as "USD" | "GBP" | "EUR" } } });
   }
   return { ok: true, reversalReference: rev.reference };
 });

@@ -21,3 +21,4 @@ export * from "./TransferLimit";
 export * from "./WebhookEvent";
 export * from "./AccountClosureRequest";
 export * from "./EmailLog";
+export * from "./Withdrawal";

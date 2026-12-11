@@ -41,8 +41,8 @@ describe("internal transfers", () => {
     await fund(a._id, 20000);
     const r = await sendMoney(a, { recipient: b.username, amount: "50.00", description: "lunch", idempotencyKey: "xfer-key-001" });
     expect(r.transaction.status).toBe("successful");
-    expect((await Wallet.findOne({ user: a._id }))!.availableBalance).toBe(15000);
-    expect((await Wallet.findOne({ user: b._id }))!.availableBalance).toBe(5000);
+    expect((await Wallet.findOne({ user: a._id, currency: "USD" }))!.availableBalance).toBe(15000);
+    expect((await Wallet.findOne({ user: b._id, currency: "USD" }))!.availableBalance).toBe(5000);
     expect(await Notification.countDocuments({ user: a._id, title: "Money sent" })).toBe(1);
     expect(await Notification.countDocuments({ user: b._id, title: "Money received" })).toBe(1);
     expect(await EmailLog.countDocuments({ to: a.email, template: "moneySent" })).toBe(1);
@@ -54,7 +54,7 @@ describe("internal transfers", () => {
     await fund(a._id, 20000);
     const arg = { recipient: b.username, amount: "10", idempotencyKey: "xfer-key-002" };
     await Promise.allSettled([sendMoney(a, arg), sendMoney(a, arg), sendMoney(a, arg)]);
-    expect((await Wallet.findOne({ user: a._id }))!.availableBalance).toBe(19000);
+    expect((await Wallet.findOne({ user: a._id, currency: "USD" }))!.availableBalance).toBe(19000);
     expect(await Notification.countDocuments({ user: b._id, title: "Money received" })).toBe(1);
   });
 
@@ -69,9 +69,9 @@ describe("internal transfers", () => {
     await User.updateOne({ _id: a._id }, { $set: { status: "suspended" } });
     await expect(sendMoney((await User.findById(a._id))!, { recipient: b.username, amount: "1", idempotencyKey: "xfer-key-006" })).rejects.toThrow();
     await User.updateOne({ _id: a._id }, { $set: { status: "active" } });
-    await Wallet.updateOne({ user: a._id }, { $set: { status: "restricted" } });
+    await Wallet.updateOne({ user: a._id, currency: "USD" }, { $set: { status: "restricted" } });
     await expect(sendMoney((await User.findById(a._id))!, { recipient: b.username, amount: "1", idempotencyKey: "xfer-key-007" })).rejects.toMatchObject({ code: "wallet_restricted" });
-    expect((await Wallet.findOne({ user: a._id }))!.availableBalance).toBe(5000);
+    expect((await Wallet.findOne({ user: a._id, currency: "USD" }))!.availableBalance).toBe(5000);
   });
 
   it("applies per-transfer limits and requires step-up 2FA for large transfers", async () => {
@@ -85,7 +85,7 @@ describe("internal transfers", () => {
     await TwoFactorAuthentication.create({ user: a._id, method: "totp", secretEnc: encrypt(secret), enabled: true });
     const ok = await sendMoney(a, { recipient: b.username, amount: "250", idempotencyKey: "xfer-key-010", verificationCode: generateTotp(secret) });
     expect(ok.transaction.status).toBe("successful");
-    expect((await Wallet.findOne({ user: a._id }))!.availableBalance).toBe(75_000);
+    expect((await Wallet.findOne({ user: a._id, currency: "USD" }))!.availableBalance).toBe(75_000);
   });
 
   it("enforces the daily limit", async () => {

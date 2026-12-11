@@ -18,7 +18,7 @@ export const GET = api(async () => {
     can(role, "users:read") ? User.countDocuments({ role: "customer", kycStatus: "verified" }) : null,
     can(role, "kyc:read") ? KYCApplication.countDocuments({ status: { $in: ["pending", "under_review"] } }) : null,
     can(role, "wallets:read") ? Wallet.countDocuments({ status: "active" }) : null,
-    can(role, "wallets:read") ? Wallet.aggregate([{ $group: { _id: null, total: { $sum: "$availableBalance" } } }]) : null,
+    can(role, "wallets:read") ? Wallet.aggregate([{ $group: { _id: "$currency", total: { $sum: "$availableBalance" } } }]) : null,
     can(role, "payments:read") || can(role, "transactions:read") ? sum({ type: "funding", status: "successful" }) : null,
     can(role, "transactions:read") ? sum({ type: "transfer", status: "successful" }) : null,
     can(role, "payments:read") ? Payment.countDocuments({ status: { $in: ["initiated", "pending", "processing"] } }) : null,
@@ -31,7 +31,9 @@ export const GET = api(async () => {
   return {
     role,
     stats: {
-      totalUsers: users, verifiedCustomers: verified, pendingKyc: kycPending, activeWallets, totalWalletBalance: balances ? (balances[0]?.total ?? 0) : null,
+      totalUsers: users, verifiedCustomers: verified, pendingKyc: kycPending, activeWallets, // Currencies are never summed together: the headline figure is USD, and every currency is listed separately.
+      totalWalletBalance: balances ? (balances.find((b) => b._id === "USD")?.total ?? 0) : null,
+      balancesByCurrency: balances ? Object.fromEntries(balances.map((b) => [b._id ?? "USD", b.total])) : null,
       fundingVolume: funding?.t ?? null, transferVolume: transfers?.t ?? null, transferCount: transfers?.n ?? null, pendingPayments: pendingPay, failedPayments: failedPay, openTickets,
       suspiciousAlerts: locked == null && mismatch == null && urgent == null ? null : (locked ?? 0) + (mismatch ?? 0) + (urgent ?? 0),
     },

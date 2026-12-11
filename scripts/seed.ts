@@ -5,12 +5,11 @@
  */
 import { connect, disconnect } from "./_env";
 import { User } from "@/models/User";
-import { Wallet } from "@/models/Wallet";
 import { Payment } from "@/models/Payment";
 import { TransferLimit } from "@/models/TransferLimit";
 import { FeeConfiguration } from "@/models/FeeConfiguration";
 import { registerUser } from "@/services/auth-service";
-import { creditFunding, executeTransfer } from "@/lib/ledger/ledger";
+import { creditFunding, ensureWallet, executeTransfer } from "@/lib/ledger/ledger";
 import { newReference } from "@/lib/security/ids";
 
 const DEMO = [["Demo", "Alice"], ["Demo", "Bob"], ["Demo", "Carol"]] as const;
@@ -32,7 +31,7 @@ async function main() {
     if (!u) {
       u = await registerUser({ firstName: first, lastName: last, email, phone: "+15550001111", country: "United States", address: "1 Demo Street, Demo City", dateOfBirth: "1990-01-01", password: PASSWORD });
       await User.updateOne({ _id: u._id }, { $set: { emailVerified: true } });
-      const w = (await Wallet.findOne({ user: u._id }))!;
+      const w = await ensureWallet(u._id, "USD");
       const p = await Payment.create({ reference: newReference("PAY"), user: u._id, wallet: w._id, provider: "demo-seed", amount: 100_000, fee: 0, status: "pending" });
       await creditFunding(p._id);
     }

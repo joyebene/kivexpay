@@ -1,11 +1,13 @@
 import { api } from "@/lib/utils/api";
 import { requireAuth } from "@/lib/auth/session";
-import { Wallet } from "@/models/Wallet";
-import { notFound } from "@/lib/utils/errors";
+import { getUserWallets } from "@/services/wallet-service";
+import { fundingCurrencies } from "@/config/env";
+import { isCurrency } from "@/lib/utils/money";
 
-export const GET = api(async () => {
+export const GET = api(async (req) => {
   const { user } = await requireAuth();
-  const w = await Wallet.findOne({ user: user._id }).lean();
-  if (!w) throw notFound("Wallet not found");
-  return { wallet: { walletId: w.walletId, currency: w.currency, availableBalance: w.availableBalance, pendingBalance: w.pendingBalance, ledgerBalance: w.ledgerBalance, status: w.status, createdAt: w.createdAt, updatedAt: w.updatedAt, accountId: user.accountId, username: user.username } };
+  const wallets = await getUserWallets(user._id);
+  const asked = new URL(req.url).searchParams.get("currency")?.toUpperCase();
+  const selected = wallets.find((w) => w.currency === (isCurrency(asked) ? asked : "USD")) ?? wallets[0];
+  return { wallets, wallet: { ...selected, accountId: user.accountId, username: user.username }, fundingCurrencies: fundingCurrencies() };
 });

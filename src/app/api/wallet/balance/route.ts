@@ -1,9 +1,13 @@
 import { api } from "@/lib/utils/api";
 import { requireAuth } from "@/lib/auth/session";
-import { Wallet } from "@/models/Wallet";
+import { getUserWallets } from "@/services/wallet-service";
+import { isCurrency } from "@/lib/utils/money";
 
-export const GET = api(async () => {
+export const GET = api(async (req) => {
   const { user } = await requireAuth();
-  const w = await Wallet.findOne({ user: user._id }).select("availableBalance pendingBalance currency").lean();
-  return { currency: "USD", availableBalance: w?.availableBalance ?? 0, pendingBalance: w?.pendingBalance ?? 0 };
+  const asked = new URL(req.url).searchParams.get("currency")?.toUpperCase();
+  const currency = isCurrency(asked) ? asked : "USD";
+  const wallets = await getUserWallets(user._id);
+  const w = wallets.find((x) => x.currency === currency)!;
+  return { currency, availableBalance: w.availableBalance, pendingBalance: w.pendingBalance, totalBalance: w.totalBalance, personalBalance: w.personalBalance, kivexPayBalance: w.kivexPayBalance, withdrawableBalance: w.withdrawableBalance, wallets };
 });

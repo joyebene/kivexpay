@@ -9,12 +9,13 @@ import { AppError, conflict } from "@/lib/utils/errors";
 import { notify } from "@/lib/notifications/service";
 
 async function checks(userId: import("mongoose").Types.ObjectId) {
-  const [wallet, pending, disputes] = await Promise.all([
-    Wallet.findOne({ user: userId }),
+  const [wallets, pending, disputes] = await Promise.all([
+    Wallet.find({ user: userId }),
     Transaction.countDocuments({ status: { $in: ["pending", "processing"] }, $or: [{ sender: userId }, { recipient: userId }] }),
     SupportTicket.countDocuments({ user: userId, category: { $in: ["unauthorized_transaction", "fraud", "payment_problem"] }, status: { $in: ["open", "in_progress", "waiting_for_customer"] } }),
   ]);
-  return { balanceCents: (wallet?.availableBalance ?? 0) + (wallet?.pendingBalance ?? 0), pendingTransactions: pending, openDisputes: disputes };
+  // Any non-zero balance, in any currency, blocks closure.
+  return { balanceCents: wallets.reduce((s, w) => s + w.availableBalance + w.pendingBalance, 0), pendingTransactions: pending, openDisputes: disputes };
 }
 
 export const GET = api(async () => {

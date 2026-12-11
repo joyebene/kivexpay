@@ -8,7 +8,7 @@ export type ProviderEvent =
 export interface PaymentProvider {
   name: string;
   /** Creates a hosted payment page. No card data ever touches KivexPay servers. */
-  createCheckout(input: { reference: string; amountCents: number; feeCents: number; customerEmail: string; successUrl: string; cancelUrl: string }): Promise<{ providerPaymentId: string; redirectUrl: string }>;
+  createCheckout(input: { reference: string; currency: "USD" | "GBP" | "EUR"; amountCents: number; feeCents: number; customerEmail: string; successUrl: string; cancelUrl: string }): Promise<{ providerPaymentId: string; redirectUrl: string }>;
   /** Verifies the webhook signature against the RAW body and normalises the event. Throws on invalid signature. */
   parseWebhook(rawBody: string, signature: string | null): Promise<ProviderEvent>;
   /** Server-side re-verification of a payment with the provider (never trust the browser). */

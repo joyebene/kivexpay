@@ -1,6 +1,13 @@
 import { Schema, model, models, type InferSchemaType, type Model } from "mongoose";
 
-export const TX_TYPES = ["funding", "transfer", "fee", "refund", "reversal", "adjustment"] as const;
+export const TX_TYPES = ["funding", "transfer", "fee", "refund", "reversal", "adjustment", "admin_credit", "withdrawal"] as const;
+export const FUNDING_SOURCES = ["PERSONAL", "KIVEXPAY"] as const;
+export type FundingSource = (typeof FUNDING_SOURCES)[number];
+/** Canonical business names (spec) mapped onto this repo's existing lowercase transaction types. */
+export const CANONICAL_TX_TYPE: Record<(typeof TX_TYPES)[number], string> = {
+  funding: "STRIPE_DEPOSIT", transfer: "INTERNAL_TRANSFER", fee: "FEE", refund: "REFUND", reversal: "ADMIN_REVERSAL",
+  adjustment: "ADJUSTMENT", admin_credit: "ADMIN_CREDIT", withdrawal: "WITHDRAWAL",
+};
 export const TX_STATUSES = ["pending", "processing", "successful", "failed", "cancelled", "reversed"] as const;
 
 const TransactionSchema = new Schema(
@@ -13,7 +20,14 @@ const TransactionSchema = new Schema(
     recipient: { type: Schema.Types.ObjectId, ref: "User", index: true },
     amount: { type: Number, required: true, min: 1, validate: Number.isInteger },
     fee: { type: Number, default: 0, min: 0, validate: Number.isInteger },
-    currency: { type: String, enum: ["USD"], default: "USD" },
+    currency: { type: String, enum: ["USD", "GBP", "EUR"], default: "USD", index: true },
+    // Which bucket the RECIPIENT side of this transaction landed in (funding=PERSONAL; admin credit / transfer=KIVEXPAY).
+    fundingSource: { type: String, enum: FUNDING_SOURCES },
+    // True when the money this transaction created in the recipient's wallet cannot be withdrawn directly.
+    withdrawalRestricted: { type: Boolean },
+    // Sender-side debit split (transfers / withdrawals): how much came out of each bucket.
+    allocation: { personal: { type: Number, min: 0 }, kivexPay: { type: Number, min: 0 } },
+    initiatedBy: { type: Schema.Types.ObjectId, ref: "User", index: true },
     description: { type: String, maxlength: 200 },
     payment: { type: Schema.Types.ObjectId, ref: "Payment" },
     reverses: { type: Schema.Types.ObjectId, ref: "Transaction" },
