@@ -49,14 +49,12 @@ const parseCurrency = (c: unknown): Currency => { if (!isCurrency(c)) throw badR
 
 /** Returns the user's wallet for a currency, creating it (zero balance) on first use. Call OUTSIDE a transaction session. */
 export async function ensureWallet(userId: Types.ObjectId, currency: Currency) {
-  const existing = await Wallet.findOne({ user: userId, currency });
-  if (existing) return existing;
-  try {
-    return await Wallet.create({ walletId: newWalletId(), user: userId, currency });
-  } catch (e) {
-    if (isDuplicateKey(e)) { const w = await Wallet.findOne({ user: userId, currency }); if (w) return w; }
-    throw e;
-  }
+  const wallet = await Wallet.findOneAndUpdate(
+    { user: userId, currency },
+    { $setOnInsert: { walletId: newWalletId(), user: userId, currency } },
+    { upsert: true, new: true, setDefaultsOnInsert: true }
+  );
+  return wallet;
 }
 
 export async function ensureAllWallets(userId: Types.ObjectId) {

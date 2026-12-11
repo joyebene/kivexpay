@@ -47,7 +47,6 @@ export default function Overview() {
             <Link href="/dashboard/send" className={buttonVariants({ variant: "outline", className: "border-white/30 bg-transparent text-white hover:bg-white/10" })}><Send className="h-4 w-4" />Send Money</Link>
             <Link href="/dashboard/withdraw" className={buttonVariants({ variant: "outline", className: "border-white/30 bg-transparent text-white hover:bg-white/10" })}>Withdraw</Link>
             <Link href="/dashboard/transactions" className={buttonVariants({ variant: "outline", className: "border-white/30 bg-transparent text-white hover:bg-white/10" })}><ReceiptText className="h-4 w-4" />Transactions</Link>
-            <Link href="/dashboard/statements" className={buttonVariants({ variant: "outline", className: "border-white/30 bg-transparent text-white hover:bg-white/10" })}><FileText className="h-4 w-4" />Statement</Link>
           </div>
         </div>
         <Card><CardHeader><CardTitle>Wallet details</CardTitle></CardHeader><CardContent className="space-y-3 text-sm">

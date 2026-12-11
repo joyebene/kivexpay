@@ -14,7 +14,7 @@ export const WALLET_CURRENCIES = ["USD", "GBP", "EUR"] as const;
 const WalletSchema = new Schema(
   {
     walletId: { type: String, required: true, unique: true },
-    user: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
+    user: { type: Schema.Types.ObjectId, ref: "User", required: true },
     currency: { type: String, enum: WALLET_CURRENCIES, default: "USD", immutable: true },
     availableBalance: { type: Number, default: 0, min: 0, validate: Number.isInteger },
     personalBalance: { type: Number, default: 0, min: 0, validate: Number.isInteger },
