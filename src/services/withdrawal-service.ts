@@ -8,7 +8,7 @@ import { AppError, badRequest, forbidden } from "@/lib/utils/errors";
 import { encrypt } from "@/lib/security/crypto";
 import { verifySecondFactor } from "@/lib/security/step-up";
 import { notify } from "@/lib/notifications/service";
-import { WITHDRAWAL_RESTRICTED_NOTIFICATION } from "@/lib/wallet/messages";
+import { WITHDRAWAL_RESTRICTED_MESSAGE, WITHDRAWAL_RESTRICTED_NOTIFICATION } from "@/lib/wallet/messages";
 import { audit } from "@/lib/security/audit";
 
 export type WithdrawInput = { amount: string; currency: string; payoutLabel: string; payoutDetails: string; idempotencyKey: string; verificationCode?: string };
@@ -33,7 +33,7 @@ export async function withdraw(user: InstanceType<typeof User>, input: WithdrawI
   const wallet = await ensureWallet(user._id, currency as Currency);
   if (wallet.status !== "active") throw forbidden("Your wallet cannot make withdrawals right now", "wallet_restricted");
   let reviewNote: string | undefined;
-  const early = (cents > (wallet.personalBalance ?? 0)) ? restrictedWithdrawalError(wallet, cents) : null;
+  const early = (cents > (wallet.personalBalance ?? 0)) ? withdrawalRejection(wallet, cents) : null;
   if (early) {
     if (early.code === "withdrawal_restricted") {
       reviewNote = WITHDRAWAL_RESTRICTED_MESSAGE;
