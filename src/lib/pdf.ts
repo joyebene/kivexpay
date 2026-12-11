@@ -1,5 +1,5 @@
 import PDFDocument from "pdfkit";
-import { formatUSD } from "@/lib/utils/money";
+import { formatMoney, CURRENCY_NAME, type Currency } from "@/lib/utils/money";
 
 function toBuffer(doc: PDFKit.PDFDocument): Promise<Buffer> {
   return new Promise((resolve, reject) => {
@@ -37,10 +37,12 @@ function kv(doc: PDFKit.PDFDocument, rows: [string, string][]) {
   }
 }
 
-export type ReceiptData = { customerName: string; reference: string; type: string; status: string; amount: number; fee: number; direction: "debit" | "credit"; counterparty: string; description?: string; date: Date };
+export type ReceiptData = { customerName: string; reference: string; type: string; status: string; amount: number; fee: number; direction: "debit" | "credit"; counterparty: string; description?: string; date: Date; currency?: Currency };
 
 export function receiptPdf(d: ReceiptData) {
   const doc = new PDFDocument({ size: "A4", margin: 50, info: { Title: `KivexPay receipt ${d.reference}`, Author: "KivexPay" } });
+  const cur = d.currency ?? "USD";
+  const formatUSD = (n: number) => formatMoney(n, cur);
   header(doc, "Transaction Receipt");
   const total = d.direction === "debit" ? d.amount + d.fee : d.amount;
   kv(doc, [
@@ -49,18 +51,20 @@ export function receiptPdf(d: ReceiptData) {
     ["Date (UTC)", d.date.toUTCString()], ["Amount", formatUSD(d.amount)], ["Fee", formatUSD(d.direction === "debit" || d.type === "Wallet funding" ? d.fee : 0)],
     [d.direction === "debit" ? "Total debited" : "Total credited", formatUSD(total)],
   ]);
-  doc.moveDown(2).font("Helvetica").fontSize(8).fillColor("#64748b").text("This receipt was generated from KivexPay ledger records. All amounts are in United States Dollars (USD).", 50, doc.y, { width: 495 });
+  doc.moveDown(2).font("Helvetica").fontSize(8).fillColor("#64748b").text(`This receipt was generated from KivexPay ledger records. All amounts are in ${CURRENCY_NAME[cur]} (${cur}).`, 50, doc.y, { width: 495 });
   return toBuffer(doc);
 }
 
 export type StatementData = {
-  customerName: string; accountId: string; walletId: string; from: Date; to: Date; opening: number; closing: number; received: number; sent: number; fees: number;
+  customerName: string; accountId: string; walletId: string; from: Date; to: Date; opening: number; closing: number; received: number; sent: number; fees: number; currency?: Currency;
   rows: { date: Date; reference: string; memo: string; debit: number; credit: number; balance: number }[];
 };
 
 export function statementPdf(s: StatementData) {
   const doc = new PDFDocument({ size: "A4", margin: 50, info: { Title: "KivexPay account statement", Author: "KivexPay" } });
-  header(doc, "Account Statement (USD)");
+  const cur = s.currency ?? "USD";
+  const formatUSD = (n: number) => formatMoney(n, cur);
+  header(doc, `Account Statement (${cur})`);
   kv(doc, [
     ["Account holder", s.customerName], ["Account ID", s.accountId], ["Wallet ID", s.walletId],
     ["Period", `${s.from.toISOString().slice(0, 10)} to ${s.to.toISOString().slice(0, 10)}`],

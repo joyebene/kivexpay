@@ -7,22 +7,26 @@ import { Field, Input } from "@/components/ui/input";
 import { Table, TableWrap, Td, Th } from "@/components/ui/table";
 import { ErrorState, PageHeader, TableSkeleton } from "@/components/shared/states";
 import { useApi } from "@/hooks/use-api";
-import { downloadFile, usd } from "@/lib/client";
+import { downloadFile, money } from "@/lib/client";
+import { useCurrency } from "@/hooks/use-currency";
+import { CurrencyTabs } from "@/components/dashboard/currency-tabs";
 import { useToast } from "@/components/ui/toast";
 
 type M = { months: { month: string; from: string; to: string; opening: number; closing: number; received: number; sent: number; count: number }[] };
 
 export default function Statements() {
   const toast = useToast();
-  const { data, loading, error, reload } = useApi<M>("/api/statements");
+  const [currency, setCurrency] = useCurrency();
+  const { data, loading, error, reload } = useApi<M>(`/api/statements?currency=${currency}`);
+  const usd = (c: number) => money(c, currency);
   const [from, setFrom] = useState(""); const [to, setTo] = useState(""); const [busy, setBusy] = useState("");
   async function dl(f: string, t: string, key: string) {
     setBusy(key);
-    try { await downloadFile("/api/statements/generate", `KivexPay-statement-${f}-to-${t}.pdf`, { method: "POST", json: { from: f, to: t } }); }
+    try { await downloadFile("/api/statements/generate", `KivexPay-statement-${currency}-${f}-to-${t}.pdf`, { method: "POST", json: { from: f, to: t, currency } }); }
     catch (e) { toast("error", e instanceof Error ? e.message : "Could not generate statement"); } finally { setBusy(""); }
   }
   return (<>
-    <PageHeader title="Statements" description="PDF statements generated from your ledger records." />
+    <PageHeader title="Statements" description="PDF statements generated from your ledger records, one per currency wallet." actions={<CurrencyTabs value={currency} onChange={setCurrency} />} />
     <Card className="mb-6"><CardHeader><CardTitle>Custom date range</CardTitle></CardHeader><CardContent className="flex flex-wrap items-end gap-3">
       <Field label="From"><Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></Field><Field label="To"><Input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></Field>
       <Button disabled={!from || !to || from > to} loading={busy === "custom"} onClick={() => dl(from, to, "custom")}><Download className="h-4 w-4" />Generate PDF</Button>

@@ -17,6 +17,8 @@ const schema = z.object({
   PAYMENT_PROVIDER: z.enum(["stripe", "disabled"]).default("disabled"),
   STRIPE_SECRET_KEY: z.string().optional(),
   STRIPE_WEBHOOK_SECRET: z.string().optional(),
+  // Currencies offered for card funding. Defaults to all three; narrow it to what your Stripe account can actually settle.
+  FUNDING_CURRENCIES: z.string().default("USD,GBP,EUR"),
   FILE_STORAGE_PROVIDER: z.enum(["local"]).default("local"),
   FILE_STORAGE_SECRET: z.string().min(32),
   FILE_STORAGE_DIR: z.string().default("./storage"),
@@ -36,6 +38,12 @@ export function env(): Env {
   }
   cached = parsed.data;
   return cached;
+}
+
+export function fundingCurrencies(): ("USD" | "GBP" | "EUR")[] {
+  const all = ["USD", "GBP", "EUR"] as const;
+  const want = env().FUNDING_CURRENCIES.split(",").map((c) => c.trim().toUpperCase());
+  return all.filter((c) => want.includes(c));
 }
 
 export function resetEnvCache() {

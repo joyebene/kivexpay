@@ -1,12 +1,12 @@
 import { Types } from "mongoose";
 import { User } from "@/models/User";
-import { Wallet } from "@/models/Wallet";
+import { ensureAllWallets } from "@/lib/ledger/ledger";
 import { EmailVerificationToken } from "@/models/EmailVerificationToken";
 import { PasswordResetToken } from "@/models/PasswordResetToken";
 import { NotificationPreference } from "@/models/NotificationPreference";
 import { hashPassword, verifyPassword } from "@/lib/security/password";
 import { randomToken, sha256 } from "@/lib/security/crypto";
-import { newAccountId, newCustomerId, newWalletId } from "@/lib/security/ids";
+import { newAccountId, newCustomerId } from "@/lib/security/ids";
 import { queueEmail } from "@/lib/email/send";
 import { notify } from "@/lib/notifications/service";
 import { AppError, conflict, forbidden, badRequest } from "@/lib/utils/errors";
@@ -36,11 +36,11 @@ export async function registerUser(input: RegisterInput) {
     firstName: input.firstName, lastName: input.lastName, email: input.email, phone: input.phone, country: input.country,
     address: input.address, dateOfBirth: new Date(input.dateOfBirth), passwordHash, acceptedTermsAt: new Date(),
   });
-  await Wallet.create({ walletId: newWalletId(), user: user._id });
+  await ensureAllWallets(user._id); // independent USD, GBP and EUR wallets, each starting at zero
   await NotificationPreference.create({ user: user._id });
   await issueVerificationEmail(user._id);
   await queueEmail({ to: user.email, user: user._id, template: "welcome", data: { name: user.firstName } });
-  await notify({ userId: user._id, category: "account", title: "Welcome to KivexPay", message: "Your USD wallet is ready. Verify your email and complete identity verification to get started.", link: "/dashboard" });
+  await notify({ userId: user._id, category: "account", title: "Welcome to KivexPay", message: "Your USD, GBP and EUR wallets are ready. Verify your email and complete identity verification to get started.", link: "/dashboard" });
   return user;
 }
 

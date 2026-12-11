@@ -17,7 +17,7 @@ export const GET = api(async (req, ctx) => {
   const w = await Wallet.findById(id).lean();
   if (!w) throw notFound("Wallet not found");
   const [entries, total, integrity] = await Promise.all([LedgerEntry.find({ wallet: w._id }).sort({ createdAt: -1, _id: -1 }).skip(skip).limit(pageSize).lean(), LedgerEntry.countDocuments({ wallet: w._id }), verifyWalletAgainstLedger(w._id)]);
-  return { wallet: { id: w._id, walletId: w.walletId, availableBalance: w.availableBalance, pendingBalance: w.pendingBalance, ledgerBalance: w.ledgerBalance, status: w.status, statusReason: w.statusReason }, integrity, entries: entries.map((e) => ({ id: e._id, reference: e.reference, direction: e.direction, amount: e.amount, balanceAfter: e.balanceAfter, memo: e.memo, isReversal: e.isReversal, createdAt: e.createdAt })), total, page, pageSize };
+  return { wallet: { id: w._id, walletId: w.walletId, currency: w.currency, personalBalance: w.personalBalance ?? 0, kivexPayBalance: w.kivexPayBalance ?? 0, availableBalance: w.availableBalance, pendingBalance: w.pendingBalance, ledgerBalance: w.ledgerBalance, status: w.status, statusReason: w.statusReason }, integrity, entries: entries.map((e) => ({ id: e._id, reference: e.reference, direction: e.direction, amount: e.amount, balanceAfter: e.balanceAfter, memo: e.memo, fundingSource: e.fundingSource ?? null, isReversal: e.isReversal, createdAt: e.createdAt })), total, page, pageSize };
 });
 
 const schema = sensitiveSchema.extend({ status: z.enum(["active", "restricted", "suspended"]) });

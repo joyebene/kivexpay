@@ -1,30 +1,32 @@
 import { Types } from "mongoose";
 import { Payment, type PaymentDoc } from "@/models/Payment";
-import { Wallet } from "@/models/Wallet";
 import { User } from "@/models/User";
 import { WebhookEvent } from "@/models/WebhookEvent";
-import { creditFunding, reverseTransaction } from "@/lib/ledger/ledger";
+import { creditFunding, ensureWallet, reverseTransaction } from "@/lib/ledger/ledger";
 import { calculateFee } from "@/lib/ledger/fees";
 import { getProvider } from "@/lib/payments";
 import type { ProviderEvent } from "@/lib/payments/types";
-import { dollarsToCents, formatUSD } from "@/lib/utils/money";
+import { toMinorUnits, formatMoney, isCurrency, type Currency } from "@/lib/utils/money";
 import { badRequest, forbidden } from "@/lib/utils/errors";
 import { newReference } from "@/lib/security/ids";
 import { notify } from "@/lib/notifications/service";
-import { env } from "@/config/env";
+import { env, fundingCurrencies } from "@/config/env";
 import { logger } from "@/lib/security/logger";
 
-const MIN_FUNDING = 500; // $5.00
-const MAX_FUNDING = 1_000_000; // $10,000.00
+const MIN_FUNDING = 500; // 5.00 in the selected currency
+const MAX_FUNDING = 1_000_000; // 10,000.00 in the selected currency
 
-export async function createFunding(user: InstanceType<typeof User>, input: { amount: string; idempotencyKey: string }) {
+export async function createFunding(user: InstanceType<typeof User>, input: { amount: string; currency?: string; idempotencyKey: string }) {
+  const currency = (input.currency ?? "USD").toUpperCase();
+  if (!isCurrency(currency) || !fundingCurrencies().includes(currency)) throw badRequest(`Funding in ${currency} is not available`, "currency_unavailable");
   if (!user.emailVerified) throw forbidden("Verify your email before funding your wallet", "email_unverified");
   if (user.status === "suspended") throw forbidden("Your account is suspended", "account_suspended");
-  const wallet = await Wallet.findOne({ user: user._id });
-  if (!wallet || wallet.status === "suspended" || wallet.status === "closed") throw forbidden("Your wallet cannot be funded right now", "wallet_unavailable");
+  const wallet = await ensureWallet(user._id, currency);
+  if (wallet.status === "suspended" || wallet.status === "closed") throw forbidden("Your wallet cannot be funded right now", "wallet_unavailable");
 
-  const cents = dollarsToCents(input.amount);
-  if (cents < MIN_FUNDING || cents > MAX_FUNDING) throw badRequest(`Funding must be between ${formatUSD(MIN_FUNDING)} and ${formatUSD(MAX_FUNDING)}`);
+  let cents: number;
+  try { cents = toMinorUnits(input.amount); } catch { throw badRequest("Invalid amount"); }
+  if (cents < MIN_FUNDING || cents > MAX_FUNDING) throw badRequest(`Funding must be between ${formatMoney(MIN_FUNDING, currency)} and ${formatMoney(MAX_FUNDING, currency)}`);
 
   const existing = await Payment.findOne({ user: user._id, idempotencyKey: input.idempotencyKey });
   if (existing) return { payment: existing, redirectUrl: null as string | null, duplicate: true };
@@ -32,15 +34,15 @@ export async function createFunding(user: InstanceType<typeof User>, input: { am
   const provider = getProvider(); // throws a clear 503 if funding is not configured
   const fee = await calculateFee("funding", cents);
   const reference = newReference("PAY");
-  const payment = await Payment.create({ reference, user: user._id, wallet: wallet._id, provider: provider.name, amount: cents, fee, status: "initiated", idempotencyKey: input.idempotencyKey, logs: [{ event: "created", detail: "Funding request created" }] });
+  const payment = await Payment.create({ reference, user: user._id, wallet: wallet._id, provider: provider.name, currency, amount: cents, fee, status: "initiated", idempotencyKey: input.idempotencyKey, logs: [{ event: "created", detail: "Funding request created" }] });
   try {
     const base = env().NEXT_PUBLIC_APP_URL;
-    const { providerPaymentId, redirectUrl } = await provider.createCheckout({ reference, amountCents: cents, feeCents: fee, customerEmail: user.email, successUrl: `${base}/dashboard/add-money?status=return&ref=${reference}`, cancelUrl: `${base}/dashboard/add-money?status=cancelled&ref=${reference}` });
+    const { providerPaymentId, redirectUrl } = await provider.createCheckout({ reference, currency, amountCents: cents, feeCents: fee, customerEmail: user.email, successUrl: `${base}/dashboard/add-money?status=return&ref=${reference}`, cancelUrl: `${base}/dashboard/add-money?status=cancelled&ref=${reference}` });
     payment.providerPaymentId = providerPaymentId;
     payment.status = "pending";
     payment.logs.push({ event: "provider_session", detail: "Hosted checkout created", at: new Date() });
     await payment.save();
-    await notify({ userId: user._id, category: "funding", title: "Funding initiated", message: `Funding of ${formatUSD(cents)} started. Your wallet is credited after payment confirmation.`, email: { template: "fundingInitiated", data: { name: user.firstName, reference, amount: cents, fee } } });
+    await notify({ userId: user._id, category: "funding", title: "Funding initiated", message: `Funding of ${formatMoney(cents, currency)} started. Your wallet is credited after payment confirmation.`, email: { template: "fundingInitiated", data: { name: user.firstName, reference, amount: cents, fee, currency } } });
     return { payment, redirectUrl, duplicate: false };
   } catch (e) {
     payment.status = "failed";
@@ -57,13 +59,14 @@ export async function confirmAndCredit(payment: PaymentDoc) {
   if (!payment.providerPaymentId) throw badRequest("Payment has no provider reference");
   const v = await provider.retrieve(payment.providerPaymentId);
   if (!v.paid) return { credited: false };
-  if (v.currency.toLowerCase() !== "usd" || v.amountCents !== payment.amount + payment.fee) {
+  const payCurrency = (payment.currency ?? "USD") as Currency;
+  if (v.currency.toLowerCase() !== payCurrency.toLowerCase() || v.amountCents !== payment.amount + payment.fee) {
     await Payment.updateOne({ _id: payment._id }, { $set: { reconciliationStatus: "mismatch", status: "failed", failureReason: "Amount/currency mismatch" }, $push: { logs: { event: "mismatch", detail: `provider=${v.amountCents} expected=${payment.amount + payment.fee}` } } });
     throw badRequest("Payment amount did not match. Wallet not credited.", "amount_mismatch");
   }
   const { transaction, alreadyProcessed } = await creditFunding(payment._id);
   if (!alreadyProcessed) {
-    await notify({ userId: payment.user, category: "funding", title: "Wallet funded", message: `${formatUSD(payment.amount)} was added to your wallet.`, link: `/dashboard/transactions?ref=${transaction.reference}`, email: { template: "fundingSuccess", data: { name: (await User.findById(payment.user).select("firstName").lean())?.firstName ?? "there", reference: transaction.reference, amount: payment.amount } } });
+    await notify({ userId: payment.user, category: "funding", title: "Wallet funded", message: `${formatMoney(payment.amount, payCurrency)} was added to your wallet as personal funds.`, link: `/dashboard/transactions?ref=${transaction.reference}`, email: { template: "fundingSuccess", data: { name: (await User.findById(payment.user).select("firstName").lean())?.firstName ?? "there", reference: transaction.reference, amount: payment.amount, currency: payCurrency } } });
   }
   return { credited: !alreadyProcessed };
 }
@@ -111,7 +114,7 @@ async function handleRefund(payment: PaymentDoc, refundedCents: number) {
     }
   }
   await Payment.updateOne({ _id: payment._id }, { $set: { status: "refunded" }, $push: { logs: { event: "refunded", detail: String(refundedCents) } } });
-  await notify({ userId: payment.user, category: "funding", title: "Refund processed", message: `A refund of ${formatUSD(refundedCents)} was processed.`, email: { template: "refund", data: { name: user?.firstName ?? "there", reference: payment.reference, amount: refundedCents } } });
+  await notify({ userId: payment.user, category: "funding", title: "Refund processed", message: `A refund of ${formatMoney(refundedCents, (payment.currency ?? "USD") as Currency)} was processed.`, email: { template: "refund", data: { name: user?.firstName ?? "there", reference: payment.reference, amount: refundedCents, currency: (payment.currency ?? "USD") as Currency } } });
 }
 
 export const userObjectId = (id: string) => new Types.ObjectId(id);

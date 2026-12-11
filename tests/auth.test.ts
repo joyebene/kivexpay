@@ -23,7 +23,7 @@ describe("registration", () => {
     expect(u.accountId).toMatch(/^KVX\d{10}$/);
     expect(u.username).toBe("adalovelace");
     expect(u.emailVerified).toBe(false);
-    const w = await Wallet.findOne({ user: u._id });
+    const w = await Wallet.findOne({ user: u._id, currency: "USD" });
     expect(w?.currency).toBe("USD");
     const emails = await EmailLog.find({ to: input.email });
     expect(emails.map((e) => e.template).sort()).toEqual(["verifyEmail", "welcome"]);

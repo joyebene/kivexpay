@@ -8,7 +8,8 @@ export const passwordSchema = z
   .regex(/[a-z]/, "Include a lowercase letter")
   .regex(/[A-Z]/, "Include an uppercase letter")
   .regex(/\d/, "Include a number");
-const usdAmount = z.string().regex(/^\d{1,9}(\.\d{1,2})?$/, "Enter a valid USD amount");
+const usdAmount = z.string().regex(/^\d{1,9}(\.\d{1,2})?$/, "Enter a valid amount");
+const currencyField = z.enum(["USD", "GBP", "EUR"]);
 
 export const registerSchema = z
   .object({
@@ -41,12 +42,13 @@ export const disable2faSchema = z.object({ password: z.string().min(1), code: z.
 export const transferSchema = z.object({
   recipient: z.string().trim().min(2).max(254),
   amount: usdAmount,
+  currency: currencyField.default("USD"),
   description: z.string().trim().max(200).optional(),
   idempotencyKey: z.string().min(8).max(100),
   verificationCode: z.string().trim().max(12).optional(),
 });
-export const validateRecipientSchema = z.object({ recipient: z.string().trim().min(2).max(254), amount: usdAmount.optional() });
-export const fundingSchema = z.object({ amount: usdAmount, method: z.enum(["card"]).default("card"), idempotencyKey: z.string().min(8).max(100) });
+export const validateRecipientSchema = z.object({ recipient: z.string().trim().min(2).max(254), amount: usdAmount.optional(), currency: currencyField.default("USD") });
+export const fundingSchema = z.object({ amount: usdAmount, currency: currencyField.default("USD"), method: z.enum(["card"]).default("card"), idempotencyKey: z.string().min(8).max(100) });
 
 export const kycSchema = z.object({
   fullLegalName: z.string().trim().min(3).max(160),
@@ -78,5 +80,21 @@ export const profileSchema = z.object({
 });
 const channel = z.object({ email: z.boolean(), inApp: z.boolean() });
 export const preferencesSchema = z.object({ funding: channel, transfers: channel, kyc: channel, system: channel, support: channel });
-export const statementSchema = z.object({ from: z.string(), to: z.string() });
+export const statementSchema = z.object({ from: z.string(), to: z.string(), currency: currencyField.default("USD") });
+export const withdrawalSchema = z.object({
+  amount: usdAmount, currency: currencyField,
+  payoutLabel: z.string().trim().min(2).max(80),
+  payoutDetails: z.string().trim().min(5).max(300),
+  idempotencyKey: z.string().min(8).max(100),
+  verificationCode: z.string().trim().max(12).optional(),
+});
+export const adminSendMoneySchema = z.object({
+  recipientUserId: z.string().regex(/^[a-f0-9]{24}$/i),
+  currency: currencyField,
+  amount: usdAmount,
+  reason: z.string().trim().min(10).max(200),
+  idempotencyKey: z.string().min(8).max(100),
+  verificationCode: z.string().trim().min(6).max(12),
+  confirm: z.literal(true, { error: "Explicit confirmation required" }),
+});
 export const closureSchema = z.object({ reason: z.string().trim().max(1000).optional() });

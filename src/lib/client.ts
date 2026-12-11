@@ -1,4 +1,6 @@
 "use client";
+import { formatMoney, type Currency } from "@/lib/utils/money";
+export type { Currency };
 
 export class ApiError extends Error {
   constructor(public status: number, message: string, public code?: string, public issues?: { path: string; message: string }[]) { super(message); }
@@ -24,6 +26,7 @@ export async function downloadFile(url: string, filename: string, init?: Request
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 
+export const money = (minor: number, currency: Currency = "USD") => formatMoney(minor, currency);
 export const newKey = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
 export const usd = (cents: number) => `${cents < 0 ? "-" : ""}$${(Math.abs(cents) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 export const fmtDate = (d: string | Date) => new Date(d).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" });

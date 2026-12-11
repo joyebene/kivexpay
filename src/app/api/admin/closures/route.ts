@@ -29,10 +29,10 @@ export const POST = api(async (req) => {
   if (!r) throw notFound("Request not found");
   if (r.status !== "pending") throw conflict("Request already reviewed");
   if (d.decision === "approve") {
-    const w = await Wallet.findOne({ user: r.user });
-    if (w && (w.availableBalance > 0 || w.pendingBalance > 0)) throw badRequest("Wallet still holds funds; cannot close");
+    const held = await Wallet.countDocuments({ user: r.user, $or: [{ availableBalance: { $gt: 0 } }, { pendingBalance: { $gt: 0 } }] });
+    if (held > 0) throw badRequest("A wallet still holds funds; cannot close");
     await User.updateOne({ _id: r.user }, { $set: { status: "closed", statusReason: d.reason } });
-    await Wallet.updateOne({ user: r.user }, { $set: { status: "closed" } });
+    await Wallet.updateMany({ user: r.user }, { $set: { status: "closed" } });
     await revokeAllSessions(r.user);
   }
   await AccountClosureRequest.updateOne({ _id: r._id }, { $set: { status: d.decision === "approve" ? "completed" : "rejected", reviewedBy: actor._id, reviewNote: d.reason, reviewedAt: new Date() } });

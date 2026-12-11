@@ -5,9 +5,11 @@ import { CheckCircle2, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
-import { Field, Input } from "@/components/ui/input";
+import { Field, Input, Select } from "@/components/ui/input";
+import { CURRENCIES, CURRENCY_SYMBOL, type Currency } from "@/lib/utils/money";
+import { useCurrency } from "@/hooks/use-currency";
 import { PageHeader } from "@/components/shared/states";
-import { apiFetch, ApiError, downloadFile, newKey, usd } from "@/lib/client";
+import { apiFetch, ApiError, downloadFile, newKey, money } from "@/lib/client";
 import { useToast } from "@/components/ui/toast";
 
 type Preview = { recipient: { displayName: string; accountId: string; username: string }; amountCents?: number; feeCents?: number; totalCents?: number };
@@ -19,18 +21,20 @@ export default function Send() {
   const [preview, setPreview] = useState<Preview | null>(null); const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false); const [code, setCode] = useState(""); const [needCode, setNeedCode] = useState(false);
   const [done, setDone] = useState<Done | null>(null);
+  const [currency, setCurrency] = useCurrency();
+  const usd = (c: number) => money(c, currency);
   const key = useMemo(() => newKey(), []); // one idempotency key per transfer attempt — retries cannot double-send
   const valid = /^\d{1,7}(\.\d{1,2})?$/.test(amount) && Number(amount) >= 1;
 
   async function review(e: React.FormEvent) {
     e.preventDefault(); setBusy(true);
-    try { setPreview(await apiFetch<Preview>("/api/transfers/validate-recipient", { method: "POST", json: { recipient, amount } })); setOpen(true); setNeedCode(false); setCode(""); }
+    try { setPreview(await apiFetch<Preview>("/api/transfers/validate-recipient", { method: "POST", json: { recipient, amount, currency } })); setOpen(true); setNeedCode(false); setCode(""); }
     catch (err) { toast("error", err instanceof ApiError ? err.message : "Could not validate recipient"); } finally { setBusy(false); }
   }
   async function confirm() {
     setBusy(true);
     try {
-      const r = await apiFetch<Done>("/api/transfers", { method: "POST", json: { recipient, amount, description: desc || undefined, idempotencyKey: key, verificationCode: code || undefined } });
+      const r = await apiFetch<Done>("/api/transfers", { method: "POST", json: { recipient, amount, currency, description: desc || undefined, idempotencyKey: key, verificationCode: code || undefined } });
       setDone(r); setOpen(false);
     } catch (err) {
       if (err instanceof ApiError && err.code === "step_up_required") { setNeedCode(true); toast("error", "Enter a verification code to confirm this transfer."); }
@@ -49,10 +53,11 @@ export default function Send() {
   );
 
   return (<>
-    <PageHeader title="Send Money" description="Send USD to another KivexPay customer. Transfers to bank accounts are not available." />
+    <PageHeader title="Send Money" description={`Send ${currency} to another KivexPay customer, from your ${currency} wallet only. Money received this way is KivexPay funds and cannot be withdrawn directly.`} />
     <Card className="max-w-xl"><CardContent><form onSubmit={review} className="space-y-5">
       <Field label="Recipient" hint="Username, registered email or KivexPay account ID (KVX…)"><Input value={recipient} onChange={(e) => setRecipient(e.target.value)} required minLength={2} autoComplete="off" /></Field>
-      <Field label="Amount (USD)"><div className="relative"><span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500">$</span><Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ""))} className="pl-7 text-lg" placeholder="0.00" required /></div></Field>
+      <Field label="Currency"><Select value={currency} onChange={(e) => setCurrency(e.target.value as Currency)}>{CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}</Select></Field>
+      <Field label={`Amount (${currency})`}><div className="relative"><span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500">{CURRENCY_SYMBOL[currency]}</span><Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ""))} className="pl-7 text-lg" placeholder="0.00" required /></div></Field>
       <Field label="Description (optional)"><Input value={desc} onChange={(e) => setDesc(e.target.value)} maxLength={200} /></Field>
       <Button type="submit" className="w-full" size="lg" loading={busy} disabled={!valid || recipient.trim().length < 2}>Review transfer</Button>
     </form></CardContent></Card>
