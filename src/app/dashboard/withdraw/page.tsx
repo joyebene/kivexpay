@@ -78,6 +78,9 @@ export default function Withdraw() {
           {[
             ["Amount:", money(Math.round(Number(amount) * 100), currency)],
             ["Receiver:", label],
+            ["Details:", details],
+            ["Currency:", currency],
+            ["Reason:", "Personal Transfer"]
           ].map(([key, value]) => (
             <div
               key={key}
