@@ -20,7 +20,7 @@ export type WithdrawInput = { amount: string; currency: string; payoutLabel: str
 export async function withdraw(user: InstanceType<typeof User>, input: WithdrawInput) {
   if (!user.emailVerified) throw forbidden("Verify your email before withdrawing", "email_unverified");
   if (user.status !== "active") throw forbidden("Your account is restricted and cannot withdraw", "account_restricted");
-  if (user.kycStatus !== "verified") throw forbidden("Complete identity verification before withdrawing", "kyc_required");
+  // if (user.kycStatus !== "verified") throw forbidden("Complete identity verification before withdrawing", "kyc_required");
   const currency = input.currency.toUpperCase();
   if (!isCurrency(currency)) throw badRequest("Unsupported currency", "unsupported_currency");
   let cents: number;
@@ -72,4 +72,3 @@ export async function reviewWithdrawal(actor: { _id: Types.ObjectId; role: impor
   await notify({ userId: r.withdrawal.user, category: "funding", title: `Withdrawal ${status}`, message: `Your withdrawal of ${formatMoney(r.withdrawal.amount, r.withdrawal.currency as Currency)} was ${status}.`, email: { template: "withdrawalUpdate", data: { name: u?.firstName ?? "there", reference: r.transaction.reference, amount: r.withdrawal.amount, currency: r.withdrawal.currency as Currency, status } } });
   return r;
 }
-
