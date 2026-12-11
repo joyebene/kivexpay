@@ -29,6 +29,7 @@ const TransactionSchema = new Schema(
     allocation: { personal: { type: Number, min: 0 }, kivexPay: { type: Number, min: 0 } },
     initiatedBy: { type: Schema.Types.ObjectId, ref: "User", index: true },
     description: { type: String, maxlength: 200 },
+    reviewNote: { type: String },
     payment: { type: Schema.Types.ObjectId, ref: "Payment" },
     reverses: { type: Schema.Types.ObjectId, ref: "Transaction" },
     failureReason: { type: String },

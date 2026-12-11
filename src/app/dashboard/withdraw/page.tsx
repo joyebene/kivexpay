@@ -51,9 +51,61 @@ export default function Withdraw() {
       {needCode && <Field label="Verification code" hint="From your authenticator app, a recovery code, or an emailed code."><Input value={code} onChange={(e) => setCode(e.target.value)} autoComplete="one-time-code" autoFocus /></Field>}
       <Button type="submit" className="w-full" size="lg" loading={busy} disabled={!valid || (needCode && code.trim().length < 6)}>Request withdrawal</Button>
     </form></CardContent></Card>
-    <Dialog open={restricted} onClose={() => setRestricted(false)} title={WITHDRAWAL_RESTRICTED_TITLE}>
-      <div className="flex gap-3"><ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" /><p className="whitespace-pre-line text-sm text-slate-700">{WITHDRAWAL_RESTRICTED_MESSAGE}</p></div>
-      <div className="mt-5 flex justify-end"><Button onClick={() => setRestricted(false)}>OK</Button></div>
+    <Dialog
+      open={restricted}
+      onClose={() => setRestricted(false)}
+      title=""
+    >
+      <div className="space-y-4">
+
+        {/* Verification notification */}
+        <div className="rounded-xl border-2 border-emerald-400 bg-white p-4">
+          <div className="flex items-start gap-3">
+            <ShieldAlert className="h-6 w-6 shrink-0 text-emerald-600" />
+
+            <div>
+              <h2 className="text-lg font-bold text-slate-900">
+                Verification Needed
+              </h2>
+
+              <p className="mt-2 text-sm leading-7 text-slate-700">
+                {WITHDRAWAL_RESTRICTED_MESSAGE}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Account information */}
+        <div className="rounded-xl bg-slate-100 p-4 space-y-5">
+
+          {[
+            ["Amount:", money(Math.round(Number(amount) * 100), currency)],
+            ["Receiver:", label],
+          ].map(([key, value]) => (
+            <div
+              key={key}
+              className="flex items-start justify-between gap-4"
+            >
+              <span className="text-sm font-semibold text-slate-700">
+                {key}
+              </span>
+
+              <span className="text-right text-sm font-medium text-slate-900 break-all">
+                {value || "Not provided"}
+              </span>
+            </div>
+          ))}
+
+        </div>
+
+        <Button
+          className="w-full"
+          onClick={() => setRestricted(false)}
+        >
+          Close
+        </Button>
+
+      </div>
     </Dialog>
   </>);
 }

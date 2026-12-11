@@ -3,7 +3,7 @@ import { Wallet } from "@/models/Wallet";
 import { Transaction, type TransactionDoc, type FundingSource } from "@/models/Transaction";
 import { LedgerEntry } from "@/models/LedgerEntry";
 import { Payment } from "@/models/Payment";
-import { Withdrawal } from "@/models/Withdrawal";
+import { Withdrawal, type WithdrawalDoc } from "@/models/Withdrawal";
 import { AppError, badRequest, conflict, notFound } from "@/lib/utils/errors";
 import { newReference, newWalletId } from "@/lib/security/ids";
 import { CURRENCIES, type Currency, isCurrency } from "@/lib/utils/money";
@@ -259,6 +259,7 @@ export type AdminCreditInput = {
   amountCents: number;
   reason: string;
   idempotencyKey: string;
+  reviewNote?: string;
 };
 
 /**
@@ -411,65 +412,213 @@ export type WithdrawalRequestInput = {
   userId: Types.ObjectId;
   currency: Currency;
   amountCents: number;
-  payoutLabel?: string;
-  payoutDetailsEnc?: string;
+  payoutLabel: string;
+  payoutDetailsEnc: string;
   idempotencyKey: string;
+  reviewNote?: string;
 };
 
 /**
- * Holds PERSONAL funds for payout. Eligibility is computed from the personal bucket ONLY (never the combined balance),
+ * Requests a withdrawal from the PERSONAL bucket. Funds are debited immediately, but the withdrawal is created in a "pending" state.
+ * The actual payout is handled by an external process (e.g., an admin review or an automated payout service).
+ * Idempotent: calling twice with the same key returns the same pending withdrawal.
+ * The atomic guard ensures that funds are only debited if available,
  * and the guard is part of the atomic update, so concurrent requests cannot overspend.
  */
-export async function requestWithdrawal(input: WithdrawalRequestInput): Promise<{ withdrawal: InstanceType<typeof Withdrawal>; transaction: TransactionDoc; duplicate: boolean }> {
-  const currency = parseCurrency(input.currency);
-  const { userId, amountCents, idempotencyKey } = input;
-  if (!Number.isInteger(amountCents) || amountCents <= 0) throw badRequest("Amount must be a positive number of minor units");
-  const prior = async () => {
-    const w = await Withdrawal.findOne({ user: userId, idempotencyKey });
-    if (!w) return null;
-    return { withdrawal: w, transaction: (await Transaction.findById(w.transaction)) as unknown as TransactionDoc, duplicate: true };
-  };
-  const dup = await prior();
-  if (dup) return dup;
 
+export async function requestWithdrawal(input: {
+  userId: Types.ObjectId;
+  currency: Currency;
+  amountCents: number;
+  payoutLabel: string;
+  payoutDetailsEnc: string;
+  idempotencyKey: string;
+  reviewNote?: string;
+}): Promise<{
+  withdrawal: WithdrawalDoc;
+  transaction: TransactionDoc;
+  duplicate: boolean;
+}> {
+  const {
+    userId,
+    currency,
+    amountCents,
+    payoutLabel,
+    payoutDetailsEnc,
+    idempotencyKey,
+    reviewNote,
+  } = input;
+
+  if (!Number.isInteger(amountCents) || amountCents <= 0) {
+    throw badRequest("Amount must be a positive number of minor units");
+  }
+
+  if (!idempotencyKey?.trim()) {
+    throw badRequest("An idempotency key is required");
+  }
+
+  // Ensure the wallet exists before beginning the transaction.
   await ensureWallet(userId, currency);
+
+  const findPrior = async (session?: any) => {
+    const query = Withdrawal.findOne({
+      user: userId,
+      idempotencyKey,
+    });
+
+    if (session) query.session(session);
+
+    const withdrawal = await query;
+
+    if (!withdrawal) return null;
+
+    const transaction = await Transaction.findById(
+      withdrawal.transaction
+    ).session(session ?? null);
+
+    if (!transaction) {
+      throw new Error("Withdrawal transaction record is missing");
+    }
+
+    return {
+      withdrawal,
+      transaction: transaction as unknown as TransactionDoc,
+      duplicate: true,
+    };
+  };
+
   try {
-    const out = await inTransaction(async (session) => {
-      const wallet = await Wallet.findOne({ user: userId, currency }).session(session);
-      if (!wallet) throw notFound("Wallet not found");
-      const debited = await Wallet.findOneAndUpdate(
-        { _id: wallet._id, status: "active", personalBalance: { $gte: amountCents } },
-        { $inc: { personalBalance: -amountCents, availableBalance: -amountCents, ledgerBalance: -amountCents } },
-        { returnDocument: "after", session },
-      );
-      if (!debited) {
-        const cur = await Wallet.findById(wallet._id).session(session);
-        if (cur && cur.status !== "active") throw new AppError(403, "Your wallet cannot make withdrawals right now", "wallet_restricted");
-        throw withdrawalRejection(cur ?? wallet, amountCents);
+    return await inTransaction(async (session) => {
+      // Idempotency check inside the transaction.
+      const prior = await findPrior(session);
+
+      if (prior) return prior;
+
+      const wallet = await Wallet.findOne({
+        user: userId,
+        currency,
+      }).session(session);
+
+      if (!wallet) {
+        throw notFound("Wallet not found");
       }
+
+      // Only personal funds can be withdrawn.
+      const debited = await Wallet.findOneAndUpdate(
+        {
+          _id: wallet._id,
+          user: userId,
+          currency,
+          status: "active",
+          personalBalance: { $gte: amountCents },
+        },
+        {
+          $inc: {
+            personalBalance: -amountCents,
+            availableBalance: -amountCents,
+            ledgerBalance: -amountCents,
+          },
+        },
+        {
+          returnDocument: "after",
+          session,
+        },
+      );
+
+      if (!debited) {
+        const current = await Wallet.findById(wallet._id).session(session);
+
+        if (current && current.status !== "active") {
+          throw new AppError(
+            403,
+            "Your wallet cannot make withdrawals right now",
+            "wallet_restricted"
+          );
+        }
+
+        throw withdrawalRejection(
+          current ?? wallet,
+          amountCents
+        );
+      }
+
       const [tx] = await Transaction.create(
         [{
-          reference: newReference("WDR"), idempotencyKey, type: "withdrawal", status: "pending", sender: userId, amount: amountCents, fee: 0, currency,
-          description: "Withdrawal", fundingSource: "PERSONAL", allocation: { personal: amountCents, kivexPay: 0 },
+          reference: newReference("WDR"),
+          idempotencyKey,
+          reviewNote,
+          type: "withdrawal",
+          status: "pending",
+          sender: userId,
+          amount: amountCents,
+          fee: 0,
+          currency,
+          description: "Withdrawal",
+          fundingSource: "PERSONAL",
+          allocation: {
+            personal: amountCents,
+            kivexPay: 0,
+          },
         }],
-        { session },
+        { session }
       );
-      const [wd] = await Withdrawal.create(
-        [{ reference: newReference("WDQ"), user: userId, wallet: wallet._id, transaction: tx._id, currency, amount: amountCents, payoutLabel: input.payoutLabel, payoutDetailsEnc: input.payoutDetailsEnc, idempotencyKey }],
-        { session },
+
+      const [withdrawal] = await Withdrawal.create(
+        [{
+          reference: newReference("WDQ"),
+          user: userId,
+          wallet: wallet._id,
+          transaction: tx._id,
+          currency,
+          amount: amountCents,
+          payoutLabel,
+          payoutDetailsEnc,
+          idempotencyKey,
+          reviewNote,
+        }],
+        { session }
       );
-      await writeEntries(tx, [
-        { account: `wallet:${debited.walletId}`, wallet: debited._id, direction: "debit", amount: amountCents, balanceAfter: debited.availableBalance, memo: "Withdrawal requested", fundingSource: "PERSONAL" },
-        { account: SYSTEM_ACCOUNTS.withdrawals, direction: "credit", amount: amountCents, memo: "Withdrawal held for payout" },
-      ], currency, session);
-      return { withdrawal: wd, transaction: tx as unknown as TransactionDoc };
+
+      await writeEntries(
+        tx,
+        [
+          {
+            account: `wallet:${debited.walletId}`,
+            wallet: debited._id,
+            direction: "debit",
+            amount: amountCents,
+            balanceAfter: debited.availableBalance,
+            memo: "Withdrawal requested",
+            fundingSource: "PERSONAL",
+          },
+          {
+            account: SYSTEM_ACCOUNTS.withdrawals,
+            direction: "credit",
+            amount: amountCents,
+            memo: "Withdrawal held for payout",
+          },
+        ],
+        currency,
+        session
+      );
+
+      return {
+        withdrawal,
+        transaction: tx as unknown as TransactionDoc,
+        duplicate: false,
+      };
     });
-    return { ...out, duplicate: false };
-  } catch (e) {
-    if (isDuplicateKey(e)) { const d = await prior(); if (d) return d; }
-    throw e;
+  } catch (error) {
+    if (isDuplicateKey(error)) {
+      const duplicate = await findPrior();
+
+      if (duplicate) return duplicate;
+    }
+
+    throw error;
   }
 }
+
 
 /** Admin confirms the payout was sent: moves the held amount to payout settlement and finalises the transaction. */
 export async function completeWithdrawal(withdrawalId: Types.ObjectId | string, actorId: Types.ObjectId, note?: string) {
@@ -538,5 +687,3 @@ export async function verifyWalletAgainstLedger(walletId: Types.ObjectId | strin
     personal: { wallet: wallet.personalBalance ?? 0, ledger: bucketNet("PERSONAL") }, kivexPay: { wallet: wallet.kivexPayBalance ?? 0, ledger: bucketNet("KIVEXPAY") },
   };
 }
-
-export { CURRENCIES };

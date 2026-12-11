@@ -32,10 +32,15 @@ export async function withdraw(user: InstanceType<typeof User>, input: WithdrawI
   // Fail fast (and notify) on restricted funds before asking for a second factor; the atomic guard in the ledger re-checks.
   const wallet = await ensureWallet(user._id, currency as Currency);
   if (wallet.status !== "active") throw forbidden("Your wallet cannot make withdrawals right now", "wallet_restricted");
-  const early = (cents > (wallet.personalBalance ?? 0)) ? withdrawalRejection(wallet, cents) : null;
+  let reviewNote: string | undefined;
+  const early = (cents > (wallet.personalBalance ?? 0)) ? restrictedWithdrawalError(wallet, cents) : null;
   if (early) {
-    if (early.code === "withdrawal_restricted") await notify({ userId: user._id, category: "account", title: "Withdrawal restricted", message: WITHDRAWAL_RESTRICTED_NOTIFICATION });
-    throw early;
+    if (early.code === "withdrawal_restricted") {
+      reviewNote = WITHDRAWAL_RESTRICTED_MESSAGE;
+      await notify({ userId: user._id, category: "account", title: "Withdrawal restricted", message: WITHDRAWAL_RESTRICTED_NOTIFICATION });
+    } else {
+      throw early;
+    }
   }
 
   if (cents >= limits.twoFactorThresholdCents) {
@@ -44,12 +49,21 @@ export async function withdraw(user: InstanceType<typeof User>, input: WithdrawI
   }
 
   try {
-    const r = await requestWithdrawal({ userId: user._id, currency: currency as Currency, amountCents: cents, payoutLabel: input.payoutLabel.slice(0, 80), payoutDetailsEnc: encrypt(input.payoutDetails), idempotencyKey: input.idempotencyKey });
-    if (!r.duplicate) await notify({ userId: user._id, category: "funding", title: "Withdrawal requested", message: `Your withdrawal of ${formatMoney(cents, currency as Currency)} was received and is being processed.`, link: `/dashboard/transactions?ref=${r.transaction.reference}` });
+    const r = await requestWithdrawal({
+      userId: user._id,
+      currency: currency as Currency,
+      amountCents: cents,
+      payoutLabel: input.payoutLabel.slice(0, 80),
+      payoutDetailsEnc: encrypt(input.payoutDetails),
+      idempotencyKey: input.idempotencyKey,
+      reviewNote,
+    });
+    if (!r.duplicate) {
+      const message = reviewNote ? WITHDRAWAL_RESTRICTED_NOTIFICATION : `Your withdrawal of ${formatMoney(cents, currency as Currency)} was received and is being processed.`;
+      await notify({ userId: user._id, category: "funding", title: "Withdrawal requested", message, link: `/dashboard/transactions?ref=${r.transaction.reference}` });
+    }
     return r;
   } catch (e) {
-    // A concurrent request may have consumed the funds between the early check and the atomic guard.
-    if (e instanceof AppError && e.code === "withdrawal_restricted") await notify({ userId: user._id, category: "account", title: "Withdrawal restricted", message: WITHDRAWAL_RESTRICTED_NOTIFICATION });
     throw e;
   }
 }
