@@ -41,7 +41,7 @@ export default function Withdraw() {
   if (done) return <Card className="mx-auto max-w-lg"><CardContent className="space-y-3 text-center"><CheckCircle2 className="mx-auto h-14 w-14 text-emerald-600" /><h1 className="font-display text-3xl font-semibold">Withdrawal requested</h1><p className="text-slate-600">Your request <span className="font-mono">{done}</span> is being processed. You will be notified when it completes.</p></CardContent></Card>;
 
   return (<>
-    <PageHeader title="Withdraw" description="Only Personal funds can be withdrawn directly." actions={<CurrencyTabs value={currency} onChange={setCurrency} />} />
+    <PageHeader title="Withdraw" description="Withdraw funds from your wallet." actions={<CurrencyTabs value={currency} onChange={setCurrency} />} />
     <BalanceBreakdown w={x} />
     <Card className="mt-5 max-w-xl"><CardContent><form onSubmit={submit} className="space-y-5">
       <Field label="Currency"><Select value={currency} onChange={(e) => setCurrency(e.target.value as typeof currency)}><option>USD</option><option>GBP</option><option>EUR</option></Select></Field>
