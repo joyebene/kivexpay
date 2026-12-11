@@ -11,7 +11,7 @@ import { notify } from "@/lib/notifications/service";
 import { WITHDRAWAL_RESTRICTED_MESSAGE, WITHDRAWAL_RESTRICTED_NOTIFICATION } from "@/lib/wallet/messages";
 import { audit } from "@/lib/security/audit";
 
-export type WithdrawInput = { amount: string; currency: string; payoutLabel: string; payoutDetails: string; idempotencyKey: string; verificationCode?: string };
+export type WithdrawInput = { amount: string; currency: string; payoutLabel: string; payoutDetails: string; idempotencyKey: string };
 
 /**
  * Customer withdrawal. The backend decides eligibility from the PERSONAL bucket only; the combined balance is never used.
@@ -43,10 +43,7 @@ export async function withdraw(user: InstanceType<typeof User>, input: WithdrawI
     }
   }
 
-  if (cents >= limits.twoFactorThresholdCents) {
-    if (!input.verificationCode) throw new AppError(403, "Additional verification is required for this withdrawal", "step_up_required");
-    if (!(await verifySecondFactor(user._id, input.verificationCode, "step_up"))) throw new AppError(403, "Verification code is invalid or expired", "step_up_invalid");
-  }
+
 
   try {
     const r = await requestWithdrawal({

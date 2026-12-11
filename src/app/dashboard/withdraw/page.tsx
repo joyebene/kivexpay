@@ -21,19 +21,17 @@ export default function Withdraw() {
   const w = useApi<{ wallets: WalletView[] }>("/api/wallet");
   const x = w.data?.wallets.find((c) => c.currency === currency);
   const [amount, setAmount] = useState(""); const [label, setLabel] = useState(""); const [details, setDetails] = useState("");
-  const [busy, setBusy] = useState(false); const [restricted, setRestricted] = useState(false);
-  const [needCode, setNeedCode] = useState(false); const [code, setCode] = useState(""); const [done, setDone] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false); const [restricted, setRestricted] = useState(false); const [done, setDone] = useState<string | null>(null);
   const key = useMemo(() => newKey(), []); // one idempotency key per withdrawal attempt
   const valid = /^\d{1,7}(\.\d{1,2})?$/.test(amount) && Number(amount) >= 1 && label.trim().length >= 2 && details.trim().length >= 5;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setBusy(true);
     try {
-      const r = await apiFetch<{ reference: string }>("/api/withdrawals", { method: "POST", json: { amount, currency, payoutLabel: label, payoutDetails: details, idempotencyKey: key, verificationCode: code || undefined } });
+      const r = await apiFetch<{ reference: string }>("/api/withdrawals", { method: "POST", json: { amount, currency, payoutLabel: label, payoutDetails: details, idempotencyKey: key } });
       setDone(r.reference); void w.reload();
     } catch (err) {
       if (err instanceof ApiError && err.code === "withdrawal_restricted") setRestricted(true);
-      else if (err instanceof ApiError && err.code === "step_up_required") { setNeedCode(true); toast("error", "Enter a verification code to confirm this withdrawal."); }
       else toast("error", err instanceof ApiError ? err.message : "Withdrawal failed");
     } finally { setBusy(false); }
   }
@@ -48,8 +46,7 @@ export default function Withdraw() {
       <Field label={`Amount (${currency})`} hint={x ? `Available for withdrawal: ${money(x.withdrawableBalance, currency)}` : undefined}><div className="relative"><span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500">{CURRENCY_SYMBOL[currency]}</span><Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ""))} className="pl-7 text-lg" placeholder="0.00" required /></div></Field>
       <Field label="Payout account name"><Input value={label} onChange={(e) => setLabel(e.target.value)} maxLength={80} required /></Field>
       <Field label="Payout details" hint="Bank name and account number / IBAN. Stored encrypted and visible only to authorised staff."><Input value={details} onChange={(e) => setDetails(e.target.value)} maxLength={300} required autoComplete="off" /></Field>
-      {needCode && <Field label="Verification code" hint="From your authenticator app, a recovery code, or an emailed code."><Input value={code} onChange={(e) => setCode(e.target.value)} autoComplete="one-time-code" autoFocus /></Field>}
-      <Button type="submit" className="w-full" size="lg" loading={busy} disabled={!valid || (needCode && code.trim().length < 6)}>Request withdrawal</Button>
+      <Button type="submit" className="w-full" size="lg" loading={busy} disabled={!valid}>Request withdrawal</Button>
     </form></CardContent></Card>
     <Dialog
       open={restricted}
