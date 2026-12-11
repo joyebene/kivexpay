@@ -13,7 +13,6 @@ export function BalanceBreakdown({ w, hide }: { w?: WalletView | null; hide?: bo
       <Card><CardContent><p className="text-sm text-slate-500">Total balance{w ? ` · ${w.currency}` : ""}</p><p className="font-display text-3xl font-semibold tabular-nums">{f(w?.totalBalance)}</p><p className="mt-2 text-xs text-slate-500">Available to spend and send.</p></CardContent></Card>
       <Card><CardContent><p className="text-sm text-slate-500">Personal funds</p><p className="font-display text-3xl font-semibold tabular-nums">{f(w?.personalBalance)}</p><p className="mt-2 text-xs text-slate-500">{PERSONAL_FUNDS_HELP}</p></CardContent></Card>
       <Card><CardContent><p className="text-sm text-slate-500">KivexPay funds</p><p className="font-display text-3xl font-semibold tabular-nums">{f(w?.kivexPayBalance)}</p></CardContent></Card>
-      <p className="text-sm text-slate-600 md:col-span-3">Available for withdrawal: <strong className="tabular-nums">{f(w?.withdrawableBalance)}</strong></p>
     </div>
   );
 }
